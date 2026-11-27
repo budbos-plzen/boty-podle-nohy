@@ -38,8 +38,24 @@ def get(url):
     return None
 
 
+def get_sitemap():
+    """Sitemapu zkusí stáhnout několikrát s rostoucí pauzou – e-shop občas krátce neodpovídá."""
+    req = urllib.request.Request(SHOP + "/sitemap.xml", headers={"User-Agent": "Mozilla/5.0 (compatible; BotyPodleNohy/1.0; +https://www.bosorka.cz)"})
+    for attempt, wait in enumerate([0, 30, 60, 120, 240], 1):
+        time.sleep(wait)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                xml = r.read().decode("utf-8", errors="ignore")
+            if "<loc>" in xml:
+                return xml
+            print(f"sitemapa je prázdná (pokus {attempt})", flush=True)
+        except Exception as e:
+            print(f"sitemapu se nepodařilo stáhnout (pokus {attempt}): {e}", flush=True)
+    return ""
+
+
 def candidate_urls():
-    xml = get(SHOP + "/sitemap.xml") or ""
+    xml = get_sitemap()
     urls = []
     for u in re.findall(r"<loc>([^<]+)</loc>", xml):
         parts = [p for p in urlparse(u).path.split("/") if p]
@@ -72,3 +88,4 @@ def main(out_dir):
 
 if __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "site")
+
