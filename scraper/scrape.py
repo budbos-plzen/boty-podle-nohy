@@ -51,6 +51,10 @@ def get_sitemap():
             print(f"sitemapa je prázdná (pokus {attempt})", flush=True)
         except Exception as e:
             print(f"sitemapu se nepodařilo stáhnout (pokus {attempt}): {e}", flush=True)
+            # 403 = e-shop odmítá tento server GitHubu; čekání nepomůže,
+            # rychle skončíme a workflow to zkusí na jiném serveru
+            if getattr(e, "code", None) == 403 and attempt >= 2:
+                break
     return ""
 
 
@@ -88,4 +92,3 @@ def main(out_dir):
 
 if __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "site")
-
