@@ -17,24 +17,77 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+# E-shop občas odmítá (HTTP 403) některé servery GitHubu. Každý "pokus" běží
+# na novém serveru s jinou IP adresou, takže když první odmítne, zkusí to další.
+
 jobs:
-  aktualizace:
+  pokus1:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url || steps.deploy_retry.outputs.page_url }}
+    outputs:
+      ok: ${{ steps.scrape.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Stáhnout boty z e-shopu
+        id: scrape
+        continue-on-error: true
         run: python3 scraper/scrape.py site
-      - uses: actions/configure-pages@v5
+      - if: steps.scrape.outcome == 'success'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  pokus2:
+    needs: pokus1
+    if: always() && needs.pokus1.outputs.ok != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      ok: ${{ steps.scrape.outcome == 'success' }}
+    steps:
+      - run: sleep 120
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Stáhnout boty z e-shopu (2. pokus)
+        id: scrape
+        continue-on-error: true
+        run: python3 scraper/scrape.py site
+      - if: steps.scrape.outcome == 'success'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  pokus3:
+    needs: [pokus1, pokus2]
+    if: always() && needs.pokus1.outputs.ok != 'true' && needs.pokus2.outputs.ok != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - run: sleep 600
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Stáhnout boty z e-shopu (3. pokus)
+        run: python3 scraper/scrape.py site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
+  nasazeni:
+    needs: [pokus1, pokus2, pokus3]
+    if: always() && (needs.pokus1.outputs.ok == 'true' || needs.pokus2.outputs.ok == 'true' || needs.pokus3.result == 'success')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy_retry.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
       - id: deploy
         uses: actions/deploy-pages@v4
         continue-on-error: true
